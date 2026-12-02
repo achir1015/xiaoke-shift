@@ -352,7 +352,23 @@ public final class MainActivity extends Activity {
         final EditText ot = me ? Ui.field(box, "加班（小時）", num(st.extra("ot", k)), Ui.DECIMAL) : null;
         final EditText to = me ? Ui.field(box, "借休（小時）", num(st.extra("to", k)), Ui.DECIMAL) : null;
         final EditText al = me ? Ui.field(box, "日津貼（金額）", num(st.extra("allow", k)), Ui.DECIMAL) : null;
-        final EditText hol = Ui.field(box, "自訂特殊假日名稱（空白＝無）", st.customHoliday(k), InputType.TYPE_CLASS_TEXT);
+        // 自訂假日：只有這一天／每年國曆同一天／每年農曆同一天（農曆節日不用每年重設）
+        final String holSrc = Holidays.customSource(st, k);
+        final String lunarKey = Holidays.lunarRuleKey(k);
+        final EditText hol = Ui.field(box, "自訂特殊假日名稱（空白＝無）", holSrc == null ? "" : st.customHoliday(holSrc), InputType.TYPE_CLASS_TEXT);
+        final Spinner holRep = new Spinner(this);
+        List<String> repItems = new ArrayList<>();
+        repItems.add("只有這一天");
+        repItems.add("每年國曆 " + (day.get(Calendar.MONTH) + 1) + "/" + day.get(Calendar.DAY_OF_MONTH));
+        if (lunarKey != null) repItems.add("每年農曆 " + Almanac.lunarString(day));
+        holRep.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, repItems));
+        holRep.setSelection(holSrc == null || holSrc.equals(k) ? 0 : holSrc.startsWith("S") ? 1 : lunarKey != null ? 2 : 0);
+        box.addView(holRep);
+        final Runnable saveHol = () -> {
+            if (holSrc != null) st.setCustomHoliday(holSrc, "");
+            int r = holRep.getSelectedItemPosition();
+            st.setCustomHoliday(r == 1 ? Holidays.solarRuleKey(k) : r == 2 ? lunarKey : k, hol.getText().toString());
+        };
 
         TextView detail = new TextView(this);
         detail.setTextSize(13);
@@ -375,7 +391,7 @@ public final class MainActivity extends Activity {
                         st.setExtra("to", k, Ui.f(to));
                         st.setExtra("allow", k, Ui.f(al));
                     }
-                    st.setCustomHoliday(k, hol.getText().toString());
+                    saveHol.run();
                     st.save();
                     refresh();
                 })
@@ -389,7 +405,7 @@ public final class MainActivity extends Activity {
                 st.setExtra("to", k, Ui.f(to));
                 st.setExtra("allow", k, Ui.f(al));
             }
-            st.setCustomHoliday(k, hol.getText().toString());
+            saveHol.run();
             st.save();
             dlgRef[0].dismiss();
             startActivity(NoteActivity.intent(this, profile, k));

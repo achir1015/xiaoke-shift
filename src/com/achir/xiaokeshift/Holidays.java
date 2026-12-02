@@ -110,9 +110,53 @@ final class Holidays {
         return shortName;
     }
 
+    // ---------------------------------------------------------------- 每年重覆的自訂假日
+    // 和一次性的自訂假日存在同一個 holidays 物件：「S05-20」＝每年國曆 5/20，「L03-23」＝每年農曆 3/23（閏月不算）。
+    // 農曆 30 日的規則，遇到小月（只有 29 天）就放在 29 日。
+
+    static String solarRuleKey(String key) { return "S" + key.substring(5); }
+
+    /** 這天對應的農曆規則鍵（閏月回 null）。 */
+    static String lunarRuleKey(String key) {
+        int[] md = Almanac.lunarMD(Store.parse(key));
+        if (md == null || md[2] == 1) return null;
+        return String.format(java.util.Locale.US, "L%02d-%02d", md[0], md[1]);
+    }
+
+    static boolean isRule(String k) { return k.startsWith("S") || k.startsWith("L"); }
+
+    /** 規則鍵的說明，例如「每年農曆 3/23」。 */
+    static String ruleText(String k) {
+        String[] p = k.substring(1).split("-");
+        return (k.startsWith("L") ? "每年農曆 " : "每年國曆 ") + Integer.parseInt(p[0]) + "/" + Integer.parseInt(p[1]);
+    }
+
+    /** 這天的自訂假日來源鍵：一次性日期優先，再來每年國曆、每年農曆；沒有回 null。 */
+    static String customSource(Store s, String key) {
+        if (!s.customHoliday(key).isEmpty()) return key;
+        String sk = solarRuleKey(key);
+        if (!s.customHoliday(sk).isEmpty()) return sk;
+        String lk = lunarRuleKey(key);
+        if (lk == null) return null;
+        if (!s.customHoliday(lk).isEmpty()) return lk;
+        if (lk.endsWith("-29")) {                          // 小月：農曆 30 日的規則放在 29 日
+            Calendar n = Store.parse(key);
+            n.add(Calendar.DAY_OF_MONTH, 1);
+            int[] md = Almanac.lunarMD(n);
+            String l30 = lk.substring(0, 4) + "30";
+            if (md != null && md[1] == 1 && !s.customHoliday(l30).isEmpty()) return l30;
+        }
+        return null;
+    }
+
+    static String custom(Store s, String key) {
+        String src = customSource(s, key);
+        return src == null ? "" : s.customHoliday(src);
+    }
+
     /** 某天的假日名稱（自訂優先），沒有就回空字串。月曆格子用。 */
     static String name(Store s, String key) {
-        String custom = s.customHoliday(key);
+        String custom = custom(s, key);
         if (!custom.isEmpty()) return custom;
         if (!s.flag("showHolidays", true)) return "";
         try {
@@ -123,7 +167,7 @@ final class Holidays {
 
     /** 正式名稱（清單、截圖、語音用）。 */
     static String fullName(Store s, String key) {
-        String custom = s.customHoliday(key);
+        String custom = custom(s, key);
         if (!custom.isEmpty()) return custom;
         String n = name(s, key);
         return n.isEmpty() ? "" : full(key, n);

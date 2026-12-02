@@ -113,6 +113,28 @@ struct Almanac {
         return ""
     }
 
+    /// 農曆（月, 日, 是否閏月）；超出農曆表範圍回 nil。
+    static func lunarMD(_ day: Day) -> (m: Int, d: Int, leap: Bool)? {
+        var s = lunarString(day)
+        if s.isEmpty { return nil }
+        let leap = s.hasPrefix("閏")
+        if leap { s.removeFirst() }
+        guard let i = s.firstIndex(of: "月") else { return nil }
+        let MN = Array("正二三四五六七八九十冬臘"), DG = Array("一二三四五六七八九"), TP = Array("初十廿")
+        guard let mi = MN.firstIndex(of: s[s.startIndex]) else { return nil }
+        let ds = Array(s[s.index(after: i)...])
+        var d = 0
+        switch String(ds) {
+        case "初十": d = 10
+        case "二十": d = 20
+        case "三十": d = 30
+        default:
+            guard ds.count == 2, let t = TP.firstIndex(of: ds[0]), let g = DG.firstIndex(of: ds[1]) else { return nil }
+            d = t * 10 + g + 1
+        }
+        return (mi + 1, d, leap)
+    }
+
     /// 上方列的農曆字串，例如「九月初二」（閏月前加「閏」）。
     static func lunarString(_ day: Day) -> String {
         let d = day.ordinal

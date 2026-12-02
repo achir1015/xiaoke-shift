@@ -71,9 +71,47 @@ enum Holidays {
         return FULL[short] ?? short
     }
 
+    // MARK: 每年重覆的自訂假日（同 Android）
+    // 和一次性的自訂假日存在同一個 holidays：「S05-20」＝每年國曆 5/20，「L03-23」＝每年農曆 3/23（閏月不算）。
+    // 農曆 30 日的規則，遇到小月（只有 29 天）就放在 29 日。
+
+    static func solarRuleKey(_ day: Day) -> String { "S" + String(day.key.dropFirst(5)) }
+
+    static func lunarRuleKey(_ day: Day) -> String? {
+        guard let md = Almanac.lunarMD(day), !md.leap else { return nil }
+        return String(format: "L%02d-%02d", md.m, md.d)
+    }
+
+    static func isRule(_ k: String) -> Bool { k.hasPrefix("S") || k.hasPrefix("L") }
+
+    /// 規則鍵的說明，例如「每年農曆 3/23」。
+    static func ruleText(_ k: String) -> String {
+        let p = k.dropFirst().split(separator: "-").compactMap { Int($0) }
+        guard p.count == 2 else { return k }
+        return (k.hasPrefix("L") ? "每年農曆 " : "每年國曆 ") + "\(p[0])/\(p[1])"
+    }
+
+    /// 這天的自訂假日來源鍵：一次性日期優先，再來每年國曆、每年農曆；沒有回 nil。
+    static func customSource(_ s: Store, _ day: Day) -> String? {
+        if !s.customHoliday(day.key).isEmpty { return day.key }
+        let sk = solarRuleKey(day)
+        if !s.customHoliday(sk).isEmpty { return sk }
+        guard let lk = lunarRuleKey(day) else { return nil }
+        if !s.customHoliday(lk).isEmpty { return lk }
+        if lk.hasSuffix("-29"), let n = Almanac.lunarMD(day.adding(1)), n.d == 1 {   // 小月：30 日的規則放在 29 日
+            let l30 = String(lk.prefix(4)) + "30"
+            if !s.customHoliday(l30).isEmpty { return l30 }
+        }
+        return nil
+    }
+
+    static func custom(_ s: Store, _ day: Day) -> String {
+        customSource(s, day).map { s.customHoliday($0) } ?? ""
+    }
+
     /// 某天的假日名稱（自訂優先），沒有就回空字串。月曆格子用。
     static func name(_ s: Store, _ day: Day) -> String {
-        let custom = s.customHoliday(day.key)
+        let custom = Self.custom(s, day)
         if !custom.isEmpty { return custom }
         if !s.flag("showHolidays", true) { return "" }
         return year(day.y)[day.key] ?? ""
@@ -81,7 +119,7 @@ enum Holidays {
 
     /// 正式名稱（清單、截圖、語音用）。
     static func fullName(_ s: Store, _ day: Day) -> String {
-        let custom = s.customHoliday(day.key)
+        let custom = Self.custom(s, day)
         if !custom.isEmpty { return custom }
         let n = name(s, day)
         return n.isEmpty ? "" : full(day.key, n)

@@ -14,6 +14,8 @@ struct DayEditor: View {
     @State private var to = ""
     @State private var allow = ""
     @State private var holiday = ""
+    @State private var holRepeat = 0          // 0 只有這一天、1 每年國曆、2 每年農曆
+    @State private var holSrc: String?
     @State private var askCustom = false
     @State private var customText = ""
     @State private var showNote = false
@@ -41,9 +43,14 @@ struct DayEditor: View {
                         numberField("日津貼（金額）", $allow)
                     }
                 }
-                Section("自訂特殊假日") {
+                Section {
                     TextField("假日名稱（空白＝無）", text: $holiday)
-                }
+                    Picker("重覆", selection: $holRepeat) {
+                        Text("只有這一天").tag(0)
+                        Text("每年國曆 \(day.m)/\(day.d)").tag(1)
+                        if Holidays.lunarRuleKey(day) != nil { Text("每年農曆 \(Almanac.lunarString(day))").tag(2) }
+                    }
+                } header: { Text("自訂特殊假日") } footer: { Text("農曆節日選「每年農曆」，設一次以後每年自動標示。") }
                 if let onBatch {
                     Section {
                         Button("批次編輯（從這天開始選多天）") { dismiss(); onBatch(day) }
@@ -100,7 +107,9 @@ struct DayEditor: View {
         ot = num(st.extra("ot", k))
         to = num(st.extra("to", k))
         allow = num(st.extra("allow", k))
-        holiday = st.customHoliday(k)
+        holSrc = Holidays.customSource(st, day)
+        holiday = holSrc.map { st.customHoliday($0) } ?? ""
+        holRepeat = holSrc == nil || holSrc == k ? 0 : holSrc!.hasPrefix("S") ? 1 : 2
     }
 
     private var richLabel: String {
@@ -128,7 +137,10 @@ struct DayEditor: View {
             st.setExtra("to", k, Double(to) ?? 0)
             st.setExtra("allow", k, Double(allow) ?? 0)
         }
-        st.setCustomHoliday(k, holiday)
+        if let src = holSrc { st.setCustomHoliday(src, "") }
+        let target = holRepeat == 1 ? Holidays.solarRuleKey(day) : holRepeat == 2 ? (Holidays.lunarRuleKey(day) ?? k) : k
+        st.setCustomHoliday(target, holiday)
+        holSrc = holiday.trimmingCharacters(in: .whitespaces).isEmpty ? nil : target
         st.save()
     }
 }

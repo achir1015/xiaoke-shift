@@ -111,14 +111,27 @@ struct HolidaysView: View {
                         HStack { Text(String(k.dropFirst(5))).monospacedDigit(); Text(Holidays.full(k, v)) }
                     }
                 }
-                Section("自訂特殊假日（點月曆某天即可設定，左滑刪除）") {
-                    if st.customHolidayKeys.isEmpty { Text("（無）").foregroundStyle(.secondary) }
-                    ForEach(st.customHolidayKeys, id: \.self) { k in
+                let rules = st.customHolidayKeys.filter { Holidays.isRule($0) }
+                let once = st.customHolidayKeys.filter { !Holidays.isRule($0) }
+                Section {
+                    if rules.isEmpty { Text("（無）").foregroundStyle(.secondary) }
+                    ForEach(rules, id: \.self) { k in
+                        HStack { Text(Holidays.ruleText(k)).monospacedDigit(); Text(st.customHoliday(k)) }
+                    }
+                    .onDelete { idx in
+                        for i in idx { st.setCustomHoliday(rules[i], "") }
+                        st.save()
+                    }
+                } header: { Text("每年重覆的假日（左滑刪除）") } footer: {
+                    Text("點月曆那一天，填「假日名稱」並選「每年農曆」或「每年國曆」，以後每年自動標示。")
+                }
+                Section("自訂特殊假日（只有這一天，左滑刪除）") {
+                    if once.isEmpty { Text("（無）").foregroundStyle(.secondary) }
+                    ForEach(once, id: \.self) { k in
                         HStack { Text(k).monospacedDigit(); Text(st.customHoliday(k)) }
                     }
                     .onDelete { idx in
-                        let ks = st.customHolidayKeys
-                        for i in idx { st.setCustomHoliday(ks[i], "") }
+                        for i in idx { st.setCustomHoliday(once[i], "") }
                         st.save()
                     }
                 }

@@ -123,6 +123,23 @@ final class Almanac {
         return a;
     }
 
+    /** 農曆 {月, 日, 是否閏月(1/0)}；超出農曆表範圍回 null。 */
+    static int[] lunarMD(Calendar c) {
+        String s = lunarString(c);
+        if (s.isEmpty()) return null;
+        boolean leap = s.startsWith("閏");
+        if (leap) s = s.substring(1);
+        int i = s.indexOf('月');
+        int m = "正二三四五六七八九十冬臘".indexOf(s.substring(0, i)) + 1;
+        String ds = s.substring(i + 1);
+        int d;
+        if (ds.equals("初十")) d = 10;
+        else if (ds.equals("二十")) d = 20;
+        else if (ds.equals("三十")) d = 30;
+        else d = "初十廿".indexOf(ds.charAt(0)) * 10 + "一二三四五六七八九".indexOf(ds.charAt(1)) + 1;
+        return new int[]{m, d, leap ? 1 : 0};
+    }
+
     /** 上方列的農曆字串，例如「九月初二」（閏月前加「閏」）。 */
     static String lunarString(Calendar c) {
         long d = daysSince2000(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
