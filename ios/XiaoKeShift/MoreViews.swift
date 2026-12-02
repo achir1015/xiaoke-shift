@@ -267,6 +267,27 @@ enum ShareHelper {
         let v = VStack(alignment: .leading, spacing: 10) {
             Text("\(st.profileName(profile))　\(String(y)) 年 \(m) 月").font(.title2.bold())
             MonthGrid(year: y, month: m, profile: profile, selected: Day(1, 1, 1), interactive: false) { _ in }
+            let lg = legend(st, profile, y, m)
+            if !lg.isEmpty {
+                Text("班別代號說明").font(.headline).padding(.top, 6)
+                ForEach(Array(lg.enumerated()), id: \.offset) { _, e in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(e.code).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(1)
+                            .padding(.horizontal, 6).padding(.vertical, 2).frame(minWidth: 44)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(e.color))
+                        Text(e.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            let alm = almanacLines(st, y, m)
+            if !alm.isEmpty {
+                Text("農民曆與國定假日").font(.headline).padding(.top, 6)
+                ForEach(Array(alm.enumerated()), id: \.offset) { _, r in
+                    Text(r.text).font(.subheadline).foregroundStyle(r.holiday ? Color.red : Color.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .padding(16)
         .frame(width: 430)
@@ -275,6 +296,69 @@ enum ShareHelper {
         let r = ImageRenderer(content: v)
         r.scale = 3
         return r.uiImage
+    }
+
+    struct LegendItem { let code: String; let text: String; let color: Color }
+
+    /// 本月用到的代號，依第一次出現的日期排序，例如「D　白班 08:00–16:00　8 天」。
+    static func legend(_ st: Store, _ profile: String, _ y: Int, _ m: Int) -> [LegendItem] {
+        var order: [String] = [], count: [String: Int] = [:]
+        for k in st.monthKeys(profile, y, m) {
+            let raw = st.code(profile, k)
+            if count[raw] == nil { order.append(raw) }
+            count[raw, default: 0] += 1
+        }
+        return order.map { raw in
+            let n = "　\(count[raw]!) 天"
+            guard let t = st.classify(raw) else { return LegendItem(code: raw, text: "未設定的班別" + n, color: .gray) }
+            var s = t.name
+            if raw.caseInsensitiveCompare(t.code) != .orderedSame { s += "（歸類為 \(t.code)）" }
+            s += t.off ? "" : " \(t.timeText)"
+            if !t.desc.isEmpty { s += "，\(t.desc)" }
+            return LegendItem(code: raw, text: s + n, color: t.swiftColor)
+        }
+    }
+
+    /// 截圖下方的農民曆與假日（同 Android MoreUi.almanacLines）：農曆起訖＋干支生肖、節氣、初一十五、假日、連假。
+    static func almanacLines(_ st: Store, _ y: Int, _ m: Int) -> [(text: String, holiday: Bool)] {
+        var out: [(text: String, holiday: Bool)] = []
+        let n = Day.daysIn(y, m)
+        let first = Day(y, m, 1), last = Day(y, m, n)
+        let a0 = Almanac.compute(first)
+        if a0.ok {
+            out.append(("農曆 \(Almanac.lunarString(first)) ～ \(Almanac.lunarString(last))　\(a0.yearGZ)年（\(a0.zodiac)年）", false))
+        }
+        for d in 1...n {
+            let day = Day(y, m, d)
+            var parts: [String] = []
+            let term = Almanac.termOn(day)
+            if !term.isEmpty { parts.append(term) }
+            let lunar = Almanac.lunarString(day)
+            if lunar.hasSuffix("初一") || lunar.hasSuffix("十五") { parts.append("農曆" + lunar) }
+            let hol = Holidays.name(st, day)
+            if !hol.isEmpty { parts.append(hol) }
+            if parts.isEmpty { continue }
+            out.append(("\(m)/\(d)（\(day.weekdayName)）" + parts.joined(separator: "、"), !hol.isEmpty))
+        }
+        // 連假：週末＋假日連續 3 天以上（含至少一天假日），和本月有重疊就列出（可跨月）
+        var start: Day?, end = first, len = 0, hasHol = false
+        let begin = first.adding(-10), total = n + 21
+        for i in 0..<total {
+            let day = begin.adding(i)
+            let hol = !Holidays.name(st, day).isEmpty
+            let off = hol || day.isWeekend
+            if off {
+                if len == 0 { start = day; hasHol = false }
+                len += 1; end = day; hasHol = hasHol || hol
+            }
+            if (!off || i == total - 1) && len > 0, let s = start {
+                if len >= 3 && hasHol && end.ordinal >= first.ordinal && s.ordinal <= last.ordinal {
+                    out.append(("🎉 連假 \(s.m)/\(s.d)（\(s.weekdayName)）～ \(end.m)/\(end.d)（\(end.weekdayName)）共 \(len) 天", true))
+                }
+                len = 0
+            }
+        }
+        return out
     }
 
     @MainActor

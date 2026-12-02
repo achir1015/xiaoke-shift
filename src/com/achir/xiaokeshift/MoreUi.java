@@ -549,15 +549,109 @@ final class MoreUi {
             mv.setMonth(a.y(), a.m() - 1);
             mv.setSelected("");
             Bitmap grid = mv.render(w, gridH);
-            Bitmap out = Bitmap.createBitmap(w, gridH + head, Bitmap.Config.ARGB_8888);
+            boolean dark = a.st.flag("dark", false);
+            int fg = dark ? Color.WHITE : 0xFF101522;
+            // 月曆下方：本月用到的代號說明（依第一次出現的日期排序）
+            LinkedHashMap<String, Integer> cnt = new LinkedHashMap<>();
+            for (String k : a.st.monthKeys(a.profile, a.y(), a.m())) {
+                String raw = a.st.code(a.profile, k);
+                Integer n = cnt.get(raw);
+                cnt.put(raw, n == null ? 1 : n + 1);
+            }
+            Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tp.setTextSize(40);
+            tp.setColor(fg);
+            Paint cp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            cp.setTextSize(40);
+            cp.setFakeBoldText(true);
+            cp.setColor(Color.WHITE);
+            int chipW = 170, textX = 40 + chipW + 24, lineH = 56;
+            List<String[]> rows = new ArrayList<>();          // {代號, 顏色, 第一行說明, 後續行...}
+            List<List<String>> lines = new ArrayList<>();
+            for (Map.Entry<String, Integer> e : cnt.entrySet()) {
+                String raw = e.getKey();
+                ShiftType t = a.st.classify(raw);
+                String s;
+                int color = 0xFF9E9E9E;
+                if (t == null) s = "未設定的班別";
+                else {
+                    color = t.color;
+                    s = t.name;
+                    if (!raw.equalsIgnoreCase(t.code)) s += "（歸類為 " + t.code + "）";
+                    if (!t.off) s += " " + t.timeText();
+                    if (t.desc != null && !t.desc.isEmpty()) s += "，" + t.desc;
+                }
+                s += "　" + e.getValue() + " 天";
+                List<String> ls = new ArrayList<>();
+                int maxW = w - textX - 40;
+                while (!s.isEmpty()) {
+                    int n = Math.max(1, tp.breakText(s, true, maxW, null));
+                    ls.add(s.substring(0, n));
+                    s = s.substring(n);
+                }
+                rows.add(new String[]{raw, String.valueOf(color)});
+                lines.add(ls);
+            }
+            int legendH = 0;
+            if (!rows.isEmpty()) {
+                legendH = 110;
+                for (List<String> ls : lines) legendH += ls.size() * lineH + 16;
+                legendH += 30;
+            }
+            // 再下面：本月農民曆（農曆起訖、干支生肖、節氣、初一十五）與國定／自訂假日
+            List<String[]> alm = almanacLines(a.st, a.y(), a.m());   // {文字, "1"=假日}
+            List<String[]> almWrapped = new ArrayList<>();
+            int almMax = w - 80;
+            for (String[] r : alm) {
+                String s = r[0];
+                boolean first = true;
+                while (!s.isEmpty()) {
+                    int n = Math.max(1, tp.breakText(s, true, first ? almMax : almMax - 60, null));
+                    almWrapped.add(new String[]{s.substring(0, n), r[1], first ? "0" : "1"});
+                    s = s.substring(n);
+                    first = false;
+                }
+            }
+            int almH = almWrapped.isEmpty() ? 0 : 110 + almWrapped.size() * lineH + 30;
+            legendH += almH;
+            Bitmap out = Bitmap.createBitmap(w, gridH + head + legendH, Bitmap.Config.ARGB_8888);
             Canvas cv = new Canvas(out);
-            cv.drawColor(a.st.flag("dark", false) ? 0xFF101522 : 0xFFF1F3F6);
+            cv.drawColor(dark ? 0xFF101522 : 0xFFF1F3F6);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setTextSize(54);
             p.setFakeBoldText(true);
-            p.setColor(a.st.flag("dark", false) ? Color.WHITE : 0xFF101522);
+            p.setColor(fg);
             cv.drawText(a.st.profileName(a.profile) + "　" + a.y() + " 年 " + a.m() + " 月", 40, 80, p);
             cv.drawBitmap(grid, 0, head, null);
+            if (!rows.isEmpty()) {
+                int y = gridH + head + 30;
+                p.setTextSize(46);
+                cv.drawText("班別代號說明", 40, y + 50, p);
+                y += 90;
+                for (int i = 0; i < rows.size(); i++) {
+                    String code = rows.get(i)[0];
+                    cp.setColor(Integer.parseInt(rows.get(i)[1]));
+                    cv.drawRoundRect(40, y, 40 + chipW, y + lineH - 4, 12, 12, cp);
+                    cp.setColor(Color.WHITE);
+                    String c = code;
+                    while (c.length() > 1 && cp.measureText(c) > chipW - 16) c = c.substring(0, c.length() - 1);
+                    cv.drawText(c, 40 + (chipW - cp.measureText(c)) / 2, y + 42, cp);
+                    for (String l : lines.get(i)) { cv.drawText(l, textX, y + 42, tp); y += lineH; }
+                    y += 16;
+                }
+            }
+            if (!almWrapped.isEmpty()) {
+                int y = gridH + head + legendH - almH + 30;
+                p.setTextSize(46);
+                cv.drawText("農民曆與國定假日", 40, y + 50, p);
+                y += 90;
+                for (String[] r : almWrapped) {
+                    tp.setColor(r[1].equals("1") ? 0xFFE53935 : fg);
+                    cv.drawText(r[0], r[2].equals("1") ? 100 : 40, y + 42, tp);
+                    y += lineH;
+                }
+                tp.setColor(fg);
+            }
             ContentValues v = new ContentValues();
             v.put(MediaStore.Images.Media.DISPLAY_NAME, "小柯班表_" + a.y() + "-" + a.m() + ".png");
             v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
@@ -569,6 +663,60 @@ final class MoreUi {
         } catch (Exception e) {
             a.toast("螢幕截圖無法產生：" + e.getMessage());
         }
+    }
+
+    /** 截圖下方的農民曆與假日：第一行農曆起訖＋干支生肖，之後每天的節氣、假日、初一／十五。{文字, "1"=假日} */
+    static List<String[]> almanacLines(Store st, int y, int m) {
+        List<String[]> out = new ArrayList<>();
+        Calendar first = Store.parse(Store.key(y, m, 1));
+        int max = first.getActualMaximum(Calendar.DAY_OF_MONTH);
+        Calendar last = Store.parse(Store.key(y, m, max));
+        Almanac a0 = Almanac.compute(first);
+        if (a0.ok) out.add(new String[]{"農曆 " + Almanac.lunarString(first) + " ～ " + Almanac.lunarString(last)
+                + "　" + a0.yearGZ + "年（" + a0.zodiac + "年）", "0"});
+        for (int d = 1; d <= max; d++) {
+            String k = Store.key(y, m, d);
+            Calendar c = Store.parse(k);
+            List<String> parts = new ArrayList<>();
+            Almanac a = Almanac.compute(c);
+            if (a.ok && !a.termToday.isEmpty()) parts.add(a.termToday);
+            String lunar = Almanac.lunarString(c);
+            if (lunar.endsWith("初一") || lunar.endsWith("十五")) parts.add("農曆" + lunar);
+            String hol = Holidays.name(st, k);
+            if (!hol.isEmpty()) parts.add(hol);
+            if (parts.isEmpty()) continue;
+            String s = m + "/" + d + "（" + XiaoKeServer.WEEK[c.get(Calendar.DAY_OF_WEEK) - 1] + "）" + String.join("、", parts);
+            out.add(new String[]{s, hol.isEmpty() ? "0" : "1"});
+        }
+        // 連假：週末＋假日連續 3 天以上（含至少一天假日），和本月有重疊就列出（可跨月）
+        Calendar c = Store.parse(Store.key(y, m, 1));
+        c.add(Calendar.DAY_OF_MONTH, -10);
+        String runStart = null, runEnd = null, monthFirst = Store.key(y, m, 1), monthLast = Store.key(y, m, max);
+        int runLen = 0;
+        boolean runHol = false;
+        for (int i = 0; i < max + 21; i++) {
+            String k = Store.key(c);
+            int dow = c.get(Calendar.DAY_OF_WEEK);
+            boolean hol = !Holidays.name(st, k).isEmpty();
+            boolean off = hol || dow == Calendar.SATURDAY || dow == Calendar.SUNDAY;
+            if (off) {
+                if (runLen == 0) { runStart = k; runHol = false; }
+                runLen++;
+                runEnd = k;
+                runHol |= hol;
+            }
+            if ((!off || i == max + 20) && runLen > 0) {
+                if (runLen >= 3 && runHol && runEnd.compareTo(monthFirst) >= 0 && runStart.compareTo(monthLast) <= 0) {
+                    Calendar s0 = Store.parse(runStart), s1 = Store.parse(runEnd);
+                    out.add(new String[]{"🎉 連假 " + (s0.get(Calendar.MONTH) + 1) + "/" + s0.get(Calendar.DAY_OF_MONTH) + "（"
+                            + XiaoKeServer.WEEK[s0.get(Calendar.DAY_OF_WEEK) - 1] + "）～ " + (s1.get(Calendar.MONTH) + 1) + "/"
+                            + s1.get(Calendar.DAY_OF_MONTH) + "（" + XiaoKeServer.WEEK[s1.get(Calendar.DAY_OF_WEEK) - 1] + "）共 " + runLen + " 天", "1"});
+                }
+                runLen = 0;
+            }
+            c.add(Calendar.DAY_OF_MONTH, 1);
+        }
+        return out;
     }
 
     // ================================================================ 設定
