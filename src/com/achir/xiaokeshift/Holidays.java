@@ -104,7 +104,7 @@ final class Holidays {
     static String full(String key, String shortName) {
         if (shortName.equals("補假")) {
             String o = makeupOf.get(key);
-            return o == null ? "補假" : "補假（" + full("", o) + "）";
+            return o == null ? "補假" : "補假（" + o + "）";
         }
         for (String[] f : FULL) if (f[0].equals(shortName)) return f[1];
         return shortName;
@@ -128,7 +128,11 @@ final class Holidays {
     /** 規則鍵的說明，例如「每年農曆 3/23」。 */
     static String ruleText(String k) {
         String[] p = k.substring(1).split("-");
-        return (k.startsWith("L") ? "每年農曆 " : "每年國曆 ") + Integer.parseInt(p[0]) + "/" + Integer.parseInt(p[1]);
+        int m = Integer.parseInt(p[0]), d = Integer.parseInt(p[1]);
+        if (!k.startsWith("L")) return "每年國曆 " + m + "/" + d;
+        String dg = "一二三四五六七八九";
+        String ds = d == 10 ? "初十" : d == 20 ? "二十" : d == 30 ? "三十" : "初十廿".charAt(d / 10) + "" + dg.charAt(d % 10 - 1);
+        return "每年農曆 " + "正二三四五六七八九十冬臘".charAt(m - 1) + "月" + ds;
     }
 
     /** 這天的自訂假日來源鍵：一次性日期優先，再來每年國曆、每年農曆；沒有回 null。 */

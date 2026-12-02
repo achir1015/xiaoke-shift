@@ -67,7 +67,7 @@ enum Holidays {
 
     /// 短名的正式名稱；補假寫成「補假（端午節）」。
     static func full(_ key: String, _ short: String) -> String {
-        if short == "補假" { return makeupOf[key].map { "補假（" + full("", $0) + "）" } ?? "補假" }
+        if short == "補假" { return makeupOf[key].map { "補假（" + $0 + "）" } ?? "補假" }
         return FULL[short] ?? short
     }
 
@@ -88,7 +88,11 @@ enum Holidays {
     static func ruleText(_ k: String) -> String {
         let p = k.dropFirst().split(separator: "-").compactMap { Int($0) }
         guard p.count == 2 else { return k }
-        return (k.hasPrefix("L") ? "每年農曆 " : "每年國曆 ") + "\(p[0])/\(p[1])"
+        if !k.hasPrefix("L") { return "每年國曆 \(p[0])/\(p[1])" }
+        let d = p[1], DG = Array("一二三四五六七八九"), TP = Array("初十廿"), MN = Array("正二三四五六七八九十冬臘")
+        guard (1...12).contains(p[0]), (1...30).contains(d) else { return k }
+        let ds = d == 10 ? "初十" : d == 20 ? "二十" : d == 30 ? "三十" : String(TP[d / 10]) + String(DG[d % 10 - 1])
+        return "每年農曆 \(MN[p[0] - 1])月" + ds
     }
 
     /// 這天的自訂假日來源鍵：一次性日期優先，再來每年國曆、每年農曆；沒有回 nil。
