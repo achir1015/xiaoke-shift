@@ -167,7 +167,7 @@ func sayText(_ st: Store, _ c: Day) -> String {
     let a = Almanac.compute(c)
     if a.ok {
         if !a.termToday.isEmpty { s += "今天是\(a.termToday)。" }
-        let hol = Holidays.name(st, c)
+        let hol = Holidays.fullName(st, c)
         if !hol.isEmpty { s += "是\(hol)。" }
         s += "宜\(a.yi)，忌\(a.ji)。"
     }

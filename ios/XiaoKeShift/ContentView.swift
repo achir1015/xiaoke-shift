@@ -285,7 +285,7 @@ struct ContentView: View {
     private func dayDetail(_ c: Day) -> String {
         let k = c.key
         var s = "\(c.y)年\(c.m)月\(c.d)日 星期\(c.weekdayName)"
-        let hol = Holidays.name(st, c)
+        let hol = Holidays.fullName(st, c)
         if !hol.isEmpty { s += "　" + hol }
         if Holidays.isPayday(st, c) { s += "　💰發薪日" }
         s += "\n\(st.profileName(profile))：\(st.describe(profile, k))"

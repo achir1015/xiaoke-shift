@@ -429,14 +429,15 @@ final class MoreUi {
     // ================================================================ 特殊假日
     static void holidays(final MainActivity a) {
         final Store st = a.st;
-        StringBuilder s = new StringBuilder("國定假日（離線計算，補假請自行加入）：\n");
+        StringBuilder s = new StringBuilder("國定假日（離線計算，已含補假）：\n");
         List<String> ks = new ArrayList<>(Holidays.year(a.y()).keySet());
         java.util.Collections.sort(ks);
-        for (String k : ks) s.append(k.substring(5)).append(" ").append(Holidays.year(a.y()).get(k)).append("\n");
+        for (String k : ks) s.append(k.substring(5)).append(" ").append(Holidays.full(k, Holidays.year(a.y()).get(k))).append("\n");
         List<String> cs = st.customHolidayKeys();
         s.append("\n自訂特殊假日：\n");
         if (cs.isEmpty()) s.append("（無，點月曆某天即可設定）\n");
         for (String k : cs) s.append(k).append(" ").append(st.customHoliday(k)).append("\n");
+        s.append("\n").append(Holidays.RULES).append("\n");
         LinearLayout box = Ui.box(a);
         Ui.label(box, s.toString());
         final CheckBox show = Ui.check(box, "於月曆顯示國定假日", st.flag("showHolidays", true));
@@ -682,7 +683,7 @@ final class MoreUi {
             if (a.ok && !a.termToday.isEmpty()) parts.add(a.termToday);
             String lunar = Almanac.lunarString(c);
             if (lunar.endsWith("初一") || lunar.endsWith("十五")) parts.add("農曆" + lunar);
-            String hol = Holidays.name(st, k);
+            String hol = Holidays.fullName(st, k);
             if (!hol.isEmpty()) parts.add(hol);
             if (parts.isEmpty()) continue;
             String s = m + "/" + d + "（" + XiaoKeServer.WEEK[c.get(Calendar.DAY_OF_WEEK) - 1] + "）" + String.join("、", parts);

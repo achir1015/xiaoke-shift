@@ -106,9 +106,9 @@ struct HolidaysView: View {
         NavigationStack {
             List {
                 Section { Toggle("於月曆顯示國定假日", isOn: $showHolidays) }
-                Section("\(String(year)) 年國定假日（離線計算，補假請自行加入）") {
+                Section("\(String(year)) 年國定假日（離線計算，已含補假）") {
                     ForEach(Holidays.year(year).sorted { $0.key < $1.key }, id: \.key) { k, v in
-                        HStack { Text(String(k.dropFirst(5))).monospacedDigit(); Text(v) }
+                        HStack { Text(String(k.dropFirst(5))).monospacedDigit(); Text(Holidays.full(k, v)) }
                     }
                 }
                 Section("自訂特殊假日（點月曆某天即可設定，左滑刪除）") {
@@ -121,6 +121,9 @@ struct HolidaysView: View {
                         for i in idx { st.setCustomHoliday(ks[i], "") }
                         st.save()
                     }
+                }
+                Section("其他放假規定") {
+                    Text(Holidays.RULES).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("特殊假日")
@@ -335,7 +338,7 @@ enum ShareHelper {
             if !term.isEmpty { parts.append(term) }
             let lunar = Almanac.lunarString(day)
             if lunar.hasSuffix("初一") || lunar.hasSuffix("十五") { parts.append("農曆" + lunar) }
-            let hol = Holidays.name(st, day)
+            let hol = Holidays.fullName(st, day)
             if !hol.isEmpty { parts.append(hol) }
             if parts.isEmpty { continue }
             out.append(("\(m)/\(d)（\(day.weekdayName)）" + parts.joined(separator: "、"), !hol.isEmpty))

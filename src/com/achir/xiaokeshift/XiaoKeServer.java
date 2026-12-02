@@ -142,7 +142,7 @@ final class XiaoKeServer extends Thread {
         Almanac a = Almanac.compute(c);
         if (a.ok) {
             if (!a.termToday.isEmpty()) s += "今天是" + a.termToday + "。";
-            String hol = Holidays.name(st, k);
+            String hol = Holidays.fullName(st, k);
             if (!hol.isEmpty()) s += "是" + hol + "。";
             s += "宜" + a.yi + "，忌" + a.ji + "。";
         }

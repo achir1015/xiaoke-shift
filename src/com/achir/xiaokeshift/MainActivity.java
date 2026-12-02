@@ -273,7 +273,7 @@ public final class MainActivity extends Activity {
         StringBuilder s = new StringBuilder();
         s.append(c.get(Calendar.YEAR)).append("年").append(c.get(Calendar.MONTH) + 1).append("月")
                 .append(c.get(Calendar.DAY_OF_MONTH)).append("日 星期").append(XiaoKeServer.WEEK[c.get(Calendar.DAY_OF_WEEK) - 1]);
-        String hol = Holidays.name(st, k);
+        String hol = Holidays.fullName(st, k);
         if (!hol.isEmpty()) s.append("　").append(hol);
         if (Holidays.isPayday(st, k)) s.append("　💰發薪日");
         s.append("\n").append(st.profileName(profile)).append("：").append(st.describe(profile, k));
